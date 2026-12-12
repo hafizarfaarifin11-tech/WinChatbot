@@ -27,13 +27,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Siapkan Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Pasang komponen SDK yang dibutuhkan
+      - name: Siapkan Android SDK (bawaan runner GitHub)
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "sdk.dir=$SDK" > "$PROJ/local.properties"
+          SM=$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1)
+          echo "SDK: $SDK"
+          echo "sdkmanager: ${SM:-tidak ditemukan}"
+          ls "$SDK/platforms" 2>/dev/null || true
+          if [ -n "$SM" ]; then
+            yes | "$SM" --licenses > sdk.log 2>&1 || true
+            "$SM" "platforms;android-34" "build-tools;34.0.0" > sdk.log 2>&1 || { echo "Peringatan: komponen SDK gagal dipasang, build tetap dilanjutkan"; tail -n 5 sdk.log; }
+          fi
 
       - name: Tanam API key dan model (dari GitHub Secrets)
         env:
