@@ -13,7 +13,7 @@ jobs:
 
       - name: Ekstrak file ZIP proyek
         run: |
-          ZIP=$(ls -1 *.zip 2>/dev/null | head -n 1)
+          if [ -f WinChatbot.zip ]; then ZIP=WinChatbot.zip; else ZIP=$(ls -1 *.zip 2>/dev/null | head -n 1); fi
           if [ -z "$ZIP" ]; then echo "Tidak ada file .zip di root repository"; exit 1; fi
           echo "Mengekstrak $ZIP"
           mkdir -p project
@@ -26,6 +26,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Pasang komponen SDK yang dibutuhkan
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
 
       - name: Tanam API key dan model (dari GitHub Secrets)
         env:
@@ -42,10 +50,31 @@ jobs:
 
       - name: Build APK
         run: |
+          set -o pipefail
           cd "$PROJ"
-          gradle assembleDebug --no-daemon
+          gradle assembleDebug --no-daemon --console=plain 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
           mkdir -p "$GITHUB_WORKSPACE/out"
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/"
+
+      - name: Ringkasan error singkat
+        if: failure()
+        run: |
+          {
+            echo "### Ringkasan error build"
+            echo '```'
+            grep -n -A8 "What went wrong" build.log | head -n 30 || true
+            echo "---"
+            grep -nE "error:|FAILED|licen|not found|Could not" build.log | head -n 20 || true
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Simpan log lengkap
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
